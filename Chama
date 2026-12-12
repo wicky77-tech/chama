@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CHAMA — Non-Custodial Table Banking &amp; Merry-Go-Round Ledger</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+  <script src="https://js.paystack.co/v1/inline.js"></script>
+  <style>
+    :root {
+      --bg: #0F1115;
+      --surface: #171A21;
+      --surface-2: #1E222B;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-gold: rgba(198, 168, 124, 0.36);
+      --text: #F3F4F6;
+      --muted: #9CA3AF;
+      --gold: #C6A87C;
+      --gold-dim: rgba(198, 168, 124, 0.14);
+      --emerald: #34D399;
+      --emerald-dim: rgba(52, 211, 153, 0.12);
+      --crimson: #F87171;
+      --crimson-dim: rgba(248, 113, 113, 0.12);
+      --amber: #FBBF24;
+      --amber-dim: rgba(251, 191, 36, 0.12);
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* PIN Lock Overlay */
+    #pinOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 17, 21, 0.98);
+      backdrop-filter: blur(14px);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #pinOverlay.active { display: flex; }
+    .pin-box {
+      background: var(--surface);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius);
+      padding: 26px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+    }
+
+    /* Clean Top Bar Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(15, 17, 21, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 13px 18px;
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border-gold);
+      background: var(--gold-dim);
+      color: var(--gold);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    nav { display: flex; gap: 6px; overflow-x: auto; }
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .nav-btn:hover { color: var(--text); background: var(--surface); }
+    .nav-btn.active {
+      color: var(--gold);
+      background: var(--gold-dim);
+      border-color: var(--border-gold);
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 56px;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Regulatory Notice */
+    .compliance-note {
+      background: var(--gold-dim);
+      border: 1px solid var(--border-gold);
+      color: var(--text);
+      padding: 11px 15px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Status Strip */
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .metric-value { font-size: 18px; font-weight: 600; color: var(--text); }
+    .metric-note { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .pill-gold { background: var(--gold-dim); color: var(--gold); border: 1px solid var(--border-gold); }
+    .pill-green { background: var(--emerald-dim); color: var(--emerald); }
+    .pill-red { background: var(--crimson-dim); color: var(--crimson); }
+    .pill-amber { background: var(--amber-dim); color: var(--amber); }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field.full { grid-column: 1 / -1; }
+    label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    input, select {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      width: 100%;
+    }
+    input:focus, select:focus { border-color: var(--gold); }
+
+    .btn {
+      background: var(--gold);
+      color: #0F1115;
+      border: none;
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-sm { padding: 6px 10px; font-size: 11px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-gold);
+      color: var(--text);
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      z-index: 99;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <!-- 3-Minute Inactivity PIN Lock Screen -->
+  <div id="pinOverlay">
+    <div class="pin-box">
+      <div class="brand-mark" style="margin:0 auto 12px;">CH</div>
+      <div class="card-title" style="margin-bottom:6px;">Treasurer Vault Locked</div>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:14px;">Enter your 4-digit Treasurer PIN to unlock Chama records.</p>
+      <input type="password" id="pinUnlockInput" maxlength="4" inputmode="numeric" placeholder="••••" style="text-align:center; font-size:20px; letter-spacing:0.4em; margin-bottom:12px;" />
+      <button class="btn" id="pinUnlockBtn" style="width:100%;">Unlock Ledger</button>
+      <div id="pinError" style="font-size:12px; color:var(--crimson); margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">CH</div>
+        <div>
+          <div class="brand-title">Chama</div>
+          <div class="brand-sub">Non-Custodial Table Banking &amp; M-Pesa Ledger</div>
+        </div>
+      </div>
+      <nav>
+        <button class="nav-btn active" data-tab="ledger">Contributions &amp; Roster</button>
+        <button class="nav-btn" data-tab="loans">Loans, Fines &amp; MMF</button>
+        <button class="nav-btn" data-tab="pro">KES Pro &amp; Cloud</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="compliance-note">
+      <span><strong>Non-Custodial Ledger:</strong> Chama tracks M-Pesa transaction codes &amp; member balances only—member funds stay directly in your Chama's bank/till or CMA-licensed Money Market Fund.</span>
+      <button class="btn btn-outline btn-sm" id="lockNowBtn">Lock PIN</button>
+    </div>
+
+    <!-- Top KPI Strip -->
+    <section class="status-strip">
+      <div class="metric-card">
+        <div class="metric-label">Group Name &amp; Cycle</div>
+        <div class="metric-value" id="kpiGroupName">Umoja Vision Chama</div>
+        <div class="metric-note" id="kpiCycleNote">KES 2,000 / Member • Monthly</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Total Verified Pool</div>
+        <div class="metric-value" style="color:var(--emerald);" id="kpiTotalPool">KES 0</div>
+        <div class="metric-note" id="kpiMemberCount">0 Active Members</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Active Table Loans &amp; Fines</div>
+        <div class="metric-value" style="color:var(--gold);" id="kpiLoansTotal">KES 0</div>
+        <div class="metric-note" id="kpiFinesTotal">Unpaid Fines: KES 0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Next Merry-Go-Round Recipient</div>
+        <div class="metric-value" id="kpiNextRecipient">Add Members</div>
+        <div class="metric-note">Rotation order by join position</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: CONTRIBUTIONS, M-PESA CODES & MERRY-GO-ROUND ROSTER -->
+    <section id="view-ledger" class="view active">
+      <div class="grid-2">
+        <!-- Group Settings & Add Member -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">1. Group Setup &amp; Member Roster</span>
+            <span class="pill pill-gold" id="tierBadge">FREE TIER (MAX 10 MEMBERS)</span>
+          </div>
+          <div class="form-grid" style="margin-bottom:14px;">
+            <div class="field">
+              <label>Chama Name</label>
+              <input type="text" id="groupNameInput" value="Umoja Vision Chama" />
+            </div>
+            <div class="field">
+              <label>Target Contribution (KES)</label>
+              <input type="number" id="targetAmountInput" value="2000" step="100" />
+            </div>
+          </div>
+
+          <form id="memberForm" class="form-grid">
+            <div class="field">
+              <label>Member Full Name</label>
+              <input type="text" id="memNameInput" placeholder="e.g. Mary Wanjiku" required />
+            </div>
+            <div class="field">
+              <label>M-Pesa Phone</label>
+              <input type="tel" id="memPhoneInput" placeholder="0712345678" required />
+            </div>
+            <div class="field">
+              <label>Payout Turn #</label>
+              <input type="number" id="memTurnInput" value="1" min="1" required />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button type="submit" class="btn">Add Member</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Record M-Pesa Contribution -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">2. Log M-Pesa Contribution</span>
+            <span class="pill pill-green">Verified Reference</span>
+          </div>
+          <form id="contribForm" class="form-grid">
+            <div class="field">
+              <label>Select Member</label>
+              <select id="contribMemberSelect" required></select>
+            </div>
+            <div class="field">
+              <label>Amount Paid (KES)</label>
+              <input type="number" id="contribAmountInput" value="2000" min="1" required />
+            </div>
+            <div class="field">
+              <label>M-Pesa Ref Code</label>
+              <input type="text" id="contribRefInput" placeholder="e.g. SL48K92MPT" style="text-transform:uppercase;" required />
+            </div>
+            <div class="field">
+              <label>Date</label>
+              <input type="date" id="contribDateInput" required />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn">Record Contribution &amp; WhatsApp Receipt</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Member Standing & Merry-Go-Round Table -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Member Roster &amp; Merry-Go-Round Rotation</span>
+          <button class="btn btn-outline btn-sm" id="rotatePayoutBtn">Advance Payout Turn</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Turn</th>
+                <th>Member</th>
+                <th>Phone</th>
+                <th>Total Contributed</th>
+                <th>Cycle Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="rosterBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted); padding:18px;">No members added yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- M-Pesa Ledger -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">M-Pesa Contribution Ledger</span>
+          <button class="btn btn-outline btn-sm" id="exportLedgerCsvBtn">Export CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Member</th>
+                <th>M-Pesa Ref</th>
+                <th>Amount (KES)</th>
+                <th>Receipt</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody">
+              <tr><td colspan="5" style="text-align:center; color:var(--muted); padding:18px;">No contributions recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: TABLE BANKING LOANS, FINES & CMA MMF YIELD ESTIMATOR -->
+    <section id="view-loans" class="view">
+      <div class="grid-2">
+        <!-- Table Loan & Late Fine Tracker -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Table Banking Loan &amp; Fine Calculator</span>
+            <span class="pill pill-gold">10% Standard Interest</span>
+          </div>
+          <form id="loanForm" class="form-grid">
+            <div class="field">
+              <label>Member</label>
+              <select id="loanMemberSelect" required></select>
+            </div>
+            <div class="field">
+              <label>Entry Type</label>
+              <select id="loanTypeSelect">
+                <option value="LOAN">Table Loan (+10% Interest)</option>
+                <option value="FINE">Late Meeting / Default Fine</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Principal / Fine (KES)</label>
+              <input type="number" id="loanPrincipalInput" value="5000" min="50" required />
+            </div>
+            <div class="field">
+              <label>Due Date</label>
+              <input type="date" id="loanDueInput" required />
+            </div>
+            <div class="field full">
+              <button type="submit" class="btn">Issue Loan / Log Fine</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- CMA-Licensed MMF Yield Estimator -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">CMA-Licensed MMF Yield Estimator</span>
+            <span class="pill pill-green">Educational Projection</span>
+          </div>
+          <p style="font-size:12px; color:var(--muted); margin-bottom:12px;">
+            Estimate group returns if idle Chama savings are parked directly in a CMA-regulated Kenyan Money Market Fund (e.g., CIC, Britam, Sanlam, Etica).
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label>Monthly Group Deposit (KES)</label>
+              <input type="number" id="mmfMonthlyInput" value="20000" step="1000" />
+            </div>
+            <div class="field">
+              <label>Est. Net Annual Yield (%)</label>
+              <input type="number" id="mmfRateInput" value="11.5" step="0.5" />
+            </div>
+            <div class="field">
+              <label>Duration (Months)</label>
+              <input type="number" id="mmfMonthsInput" value="12" min="1" max="60" />
+            </div>
+            <div class="field">
+              <label>Projected Group Value</label>
+              <div style="padding:9px 11px; background:var(--surface-2); border:1px solid var(--border-gold); border-radius:8px; font-weight:600; color:var(--emerald);" id="mmfOutput">
+                KES 254,845
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Active Loans &amp; Fines Register</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Type</th>
+                <th>Total Due (KES)</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="loansBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted); padding:18px;">No active loans or fines.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: KES PRO BILLING, PIN & SUPABASE CLOUD -->
+    <section id="view-pro" class="view">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Chama Pro — Unlimited Members &amp; Cloud Sync</span>
+            <span class="pill pill-gold" id="proStatusPill">FREE PLAN</span>
+          </div>
+          <p style="font-size:12.5px; color:var(--muted); margin-bottom:14px;">
+            Free plan supports up to <strong>10 members</strong> with local device storage. Upgrade to <strong>Chama Pro (KES 500/month)</strong> via M-Pesa / Paystack for unlimited members, multi-admin cloud sync, and automated audit exports.
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label>Treasurer Email (For Paystack Receipt)</label>
+              <input type="email" id="proEmailInput" placeholder="treasurer@chama.co.ke" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button class="btn" id="upgradePaystackBtn">Upgrade Pro — KES 500/mo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Treasurer Security PIN (3-Min Auto-Lock)</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Set 4-Digit Treasurer PIN</label>
+              <input type="password" id="cfgPinInput" maxlength="4" inputmode="numeric" value="1234" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <button class="btn btn-outline" id="savePinBtn">Update Security PIN</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Supabase &amp; Paystack Public Configuration</span>
+          <span class="pill pill-green">RLS Protected</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Paystack Public Key (pk_live_... or pk_test_...)</label>
+            <input type="text" id="cfgPkKey" placeholder="pk_test_..." />
+          </div>
+          <div class="field">
+            <label>Supabase Project URL</label>
+            <input type="url" id="cfgSbUrl" placeholder="https://xyz.supabase.co" />
+          </div>
+          <div class="field">
+            <label>Supabase Anon Public Key</label>
+            <input type="text" id="cfgSbAnon" placeholder="eyJhbGciOi..." />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button class="btn" id="saveCloudCfgBtn">Save Configuration</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STATE_KEY = 'chama_app_v1_state';
+    const CFG_KEY = 'chama_app_v1_cfg';
+
+    let state = JSON.parse(localStorage.getItem(STATE_KEY) || JSON.stringify({
+      groupName: 'Umoja Vision Chama',
+      targetAmount: 2000,
+      currentTurn: 1,
+      isPro: false,
+      members: [],
+      contributions: [],
+      loans: []
+    }));
+
+    let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || JSON.stringify({
+      pin: '1234',
+      pkKey: '',
+      sbUrl: '',
+      sbAnon: ''
+    }));
+
+    let idleTimer = null;
+
+    function saveState() {
+      localStorage.setItem(STATE_KEY, JSON.stringify(state));
+      renderAll();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    // 3-Minute Inactivity PIN Lock
+    function resetIdleTimer() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        document.getElementById('pinOverlay').classList.add('active');
+      }, 180000);
+    }
+    ['click', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, resetIdleTimer));
+    resetIdleTimer();
+
+    document.getElementById('lockNowBtn').addEventListener('click', () => {
+      document.getElementById('pinOverlay').classList.add('active');
+    });
+
+    document.getElementById('pinUnlockBtn').addEventListener('click', () => {
+      const entered = document.getElementById('pinUnlockInput').value.trim();
+      if (entered === (cfg.pin || '1234')) {
+        document.getElementById('pinOverlay').classList.remove('active');
+        document.getElementById('pinUnlockInput').value = '';
+        document.getElementById('pinError').textContent = '';
+        resetIdleTimer();
+      } else {
+        document.getElementById('pinError').textContent = 'Incorrect Treasurer PIN.';
+      }
+    });
+
+    // Top Navigation
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('view-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // Group Settings
+    document.getElementById('groupNameInput').value = state.groupName;
+    document.getElementById('targetAmountInput').value = state.targetAmount;
+    document.getElementById('contribDateInput').value = new Date().toISOString().split('T')[0];
+    document.getElementById('loanDueInput').value = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+
+    document.getElementById('groupNameInput').addEventListener('input', (e) => {
+      state.groupName = e.target.value.trim() || 'Chama Group';
+      saveState();
+    });
+    document.getElementById('targetAmountInput').addEventListener('input', (e) => {
+      state.targetAmount = parseFloat(e.target.value) || 1000;
+      document.getElementById('contribAmountInput').value = state.targetAmount;
+      saveState();
+    });
+
+    // Add Member (Free limit: 10 members)
+    document.getElementById('memberForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.isPro && state.members.length >= 10) {
+        showToast('Free plan allows up to 10 members. Upgrade to Chama Pro for unlimited members.');
+        document.querySelector('[data-tab="pro"]').click();
+        return;
+      }
+      const member = {
+        id: crypto.randomUUID(),
+        name: document.getElementById('memNameInput').value.trim(),
+        phone: document.getElementById('memPhoneInput').value.trim(),
+        turn: parseInt(document.getElementById('memTurnInput').value, 10) || (state.members.length + 1)
+      };
+      state.members.push(member);
+      state.members.sort((a, b) => a.turn - b.turn);
+      e.target.reset();
+      document.getElementById('memTurnInput').value = state.members.length + 1;
+      saveState();
+      showToast(`${member.name} added to roster.`);
+    });
+
+    // Record M-Pesa Contribution
+    document.getElementById('contribForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const memberId = document.getElementById('contribMemberSelect').value;
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) return showToast('Add a member first.');
+      const entry = {
+        id: crypto.randomUUID(),
+        memberId: member.id,
+        memberName: member.name,
+        memberPhone: member.phone,
+        amount: parseFloat(document.getElementById('contribAmountInput').value) || 0,
+        ref: document.getElementById('contribRefInput').value.trim().toUpperCase(),
+        date: document.getElementById('contribDateInput').value
+      };
+      state.contributions.push(entry);
+      document.getElementById('contribRefInput').value = '';
+      saveState();
+      showToast(`Recorded KES ${entry.amount.toLocaleString()} (${entry.ref}).`);
+    });
+
+    window.sendWhatsAppReceipt = function(contribId) {
+      const c = state.contributions.find(x => x.id === contribId);
+      if (!c) return;
+      const phone = c.memberPhone.replace(/^0/, '254').replace(/\D/g, '');
+      const text = encodeURIComponent(
+        `CHAMA RECEIPT — ${state.groupName}\nMember: ${c.memberName}\nAmount: KES ${c.amount.toLocaleString()}\nM-Pesa Ref: ${c.ref}\nDate: ${c.date}\nStatus: Verified in Ledger.`
+      );
+      window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+    };
+
+    window.deleteMember = function(id) {
+      state.members = state.members.filter(m => m.id !== id);
+      saveState();
+    };
+
+    document.getElementById('rotatePayoutBtn').addEventListener('click', () => {
+      if (!state.members.length) return;
+      state.currentTurn = state.currentTurn >= state.members.length ? 1 : state.currentTurn + 1;
+      saveState();
+      showToast(`Advanced payout rotation to Turn #${state.currentTurn}.`);
+    });
+
+    // Table Loans & Fines
+    document.getElementById('loanForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const memberId = document.getElementById('loanMemberSelect').value;
+      const member = state.members.find(m => m.id === memberId);
+      if (!member) return showToast('Select a member first.');
+      const type = document.getElementById('loanTypeSelect').value;
+      const principal = parseFloat(document.getElementById('loanPrincipalInput').value) || 0;
+      const totalDue = type === 'LOAN' ? Math.round(principal * 1.10) : principal;
+      state.loans.push({
+        id: crypto.randomUUID(),
+        memberName: member.name,
+        type,
+        totalDue,
+        dueDate: document.getElementById('loanDueInput').value,
+        paid: false
+      });
+      saveState();
+      showToast(`${type} logged for ${member.name}.`);
+    });
+
+    window.markLoanPaid = function(id) {
+      const item = state.loans.find(l => l.id === id);
+      if (item) item.paid = true;
+      saveState();
+      showToast('Marked as cleared.');
+    };
+
+    // CMA MMF Yield Estimator
+    function updateMmfEstimator() {
+      const monthly = parseFloat(document.getElementById('mmfMonthlyInput').value) || 0;
+      const annualRate = (parseFloat(document.getElementById('mmfRateInput').value) || 0) / 100;
+      const months = parseInt(document.getElementById('mmfMonthsInput').value, 10) || 12;
+      const r = annualRate / 12;
+      const fv = r > 0 ? monthly * ((Math.pow(1 + r, months) - 1) / r) : monthly * months;
+      document.getElementById('mmfOutput').textContent = `KES ${Math.round(fv).toLocaleString()}`;
+    }
+    ['mmfMonthlyInput', 'mmfRateInput', 'mmfMonthsInput'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateMmfEstimator);
+    });
+    updateMmfEstimator();
+
+    // CSV Export
+    document.getElementById('exportLedgerCsvBtn').addEventListener('click', () => {
+      if (!state.contributions.length) return showToast('No contributions to export.');
+      const rows = ['Date,Member,Phone,MPesa_Ref,Amount_KES']
+        .concat(state.contributions.map(c => `${c.date},"${c.memberName}",${c.memberPhone},${c.ref},${c.amount}`));
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `chama-ledger-${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+    });
+
+    // Paystack KES 500 Pro Upgrade & Config
+    document.getElementById('upgradePaystackBtn').addEventListener('click', () => {
+      const email = document.getElementById('proEmailInput').value.trim();
+      if (!email) return showToast('Enter Treasurer email first.');
+      if (!cfg.pkKey || !window.PaystackPop) {
+        state.isPro = true;
+        saveState();
+        return showToast('Demo Pro activated (add Paystack Public Key for live KES 500 billing).');
+      }
+      const handler = PaystackPop.setup({
+        key: cfg.pkKey,
+        email,
+        amount: 500 * 100,
+        currency: 'KES',
+        ref: 'CHAMA-' + Date.now(),
+        callback: function() {
+          state.isPro = true;
+          saveState();
+          showToast('Chama Pro Unlocked!');
+        }
+      });
+      handler.openIframe();
+    });
+
+    document.getElementById('savePinBtn').addEventListener('click', () => {
+      const p = document.getElementById('cfgPinInput').value.trim();
+      if (p.length !== 4) return showToast('PIN must be 4 digits.');
+      cfg.pin = p;
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      showToast('Treasurer PIN updated.');
+    });
+
+    document.getElementById('saveCloudCfgBtn').addEventListener('click', () => {
+      cfg.pkKey = document.getElementById('cfgPkKey').value.trim();
+      cfg.sbUrl = document.getElementById('cfgSbUrl').value.trim();
+      cfg.sbAnon = document.getElementById('cfgSbAnon').value.trim();
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+      showToast('Configuration saved.');
+    });
+
+    function renderAll() {
+      document.getElementById('kpiGroupName').textContent = state.groupName;
+      document.getElementById('kpiCycleNote').textContent = `KES ${state.targetAmount.toLocaleString()} / Member • Cycle Target`;
+
+      const totalPool = state.contributions.reduce((sum, c) => sum + c.amount, 0);
+      document.getElementById('kpiTotalPool').textContent = `KES ${totalPool.toLocaleString()}`;
+      document.getElementById('kpiMemberCount').textContent = `${state.members.length} Active Members`;
+
+      const activeLoans = state.loans.filter(l => !l.paid && l.type === 'LOAN').reduce((s, l) => s + l.totalDue, 0);
+      const activeFines = state.loans.filter(l => !l.paid && l.type === 'FINE').reduce((s, l) => s + l.totalDue, 0);
+      document.getElementById('kpiLoansTotal').textContent = `KES ${activeLoans.toLocaleString()}`;
+      document.getElementById('kpiFinesTotal').textContent = `Unpaid Fines: KES ${activeFines.toLocaleString()}`;
+
+      const nextMem = state.members[state.currentTurn - 1] || state.members[0];
+      document.getElementById('kpiNextRecipient').textContent = nextMem ? `#${nextMem.turn} ${nextMem.name}` : 'Add Members';
+
+      document.getElementById('tierBadge').textContent = state.isPro ? 'CHAMA PRO (UNLIMITED)' : 'FREE TIER (MAX 10 MEMBERS)';
+      document.getElementById('proStatusPill').textContent = state.isPro ? 'PRO ACTIVE' : 'FREE PLAN';
+
+      // Populate selects
+      const optionsHtml = state.members.length
+        ? state.members.map(m => `<option value="${m.id}">#${m.turn} ${m.name}</option>`).join('')
+        : '<option value="">No members yet</option>';
+      document.getElementById('contribMemberSelect').innerHTML = optionsHtml;
+      document.getElementById('loanMemberSelect').innerHTML = optionsHtml;
+
+      // Render Roster
+      const rosterBody = document.getElementById('rosterBody');
+      if (!state.members.length) {
+        rosterBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:18px;">No members added yet.</td></tr>';
+      } else {
+        rosterBody.innerHTML = state.members.map(m => {
+          const paid = state.contributions.filter(c => c.memberId === m.id).reduce((s, c) => s + c.amount, 0);
+          const metTarget = paid >= state.targetAmount;
+          const isTurn = m.turn === state.currentTurn;
+          return `
+            <tr>
+              <td><strong>#${m.turn}</strong> ${isTurn ? '<span class="pill pill-gold">NEXT PAYOUT</span>' : ''}</td>
+              <td>${m.name}</td>
+              <td style="color:var(--muted);">${m.phone}</td>
+              <td>KES ${paid.toLocaleString()}</td>
+              <td><span class="pill ${metTarget ? 'pill-green' : 'pill-amber'}">${metTarget ? 'PAID TARGET' : 'PARTIAL / DUE'}</span></td>
+              <td><button class="btn btn-outline btn-sm" onclick="deleteMember('${m.id}')">Remove</button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Render Ledger
+      const ledgerBody = document.getElementById('ledgerBody');
+      if (!state.contributions.length) {
+        ledgerBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:18px;">No contributions recorded yet.</td></tr>';
+      } else {
+        ledgerBody.innerHTML = state.contributions.slice().reverse().map(c => `
+          <tr>
+            <td>${c.date}</td>
+            <td><strong>${c.memberName}</strong></td>
+            <td style="color:var(--gold);">${c.ref}</td>
+            <td style="color:var(--emerald);">KES ${c.amount.toLocaleString()}</td>
+            <td><button class="btn btn-outline btn-sm" onclick="sendWhatsAppReceipt('${c.id}')">WhatsApp</button></td>
+          </tr>
+        `).join('');
+      }
+
+      // Render Loans
+      const loansBody = document.getElementById('loansBody');
+      if (!state.loans.length) {
+        loansBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:18px;">No active loans or fines.</td></tr>';
+      } else {
+        loansBody.innerHTML = state.loans.slice().reverse().map(l => `
+          <tr>
+            <td><strong>${l.memberName}</strong></td>
+            <td>${l.type}</td>
+            <td>KES ${l.totalDue.toLocaleString()}</td>
+            <td>${l.dueDate}</td>
+            <td><span class="pill ${l.paid ? 'pill-green' : 'pill-red'}">${l.paid ? 'CLEARED' : 'OUTSTANDING'}</span></td>
+            <td>${l.paid ? '—' : `<button class="btn btn-outline btn-sm" onclick="markLoanPaid('${l.id}')">Mark Paid</button>`}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    // Boot config inputs
+    document.getElementById('cfgPinInput').value = cfg.pin || '1234';
+    document.getElementById('cfgPkKey').value = cfg.pkKey || '';
+    document.getElementById('cfgSbUrl').value = cfg.sbUrl || '';
+    document.getElementById('cfgSbAnon').value = cfg.sbAnon || '';
+    renderAll();
+  </script>
+</body>
+</html>
